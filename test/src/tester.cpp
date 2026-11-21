@@ -22,6 +22,11 @@ struct ManifestEntry {
     int line;
 };
 
+struct TestResult {
+    int result;
+    bool validSSA;
+};
+
 bool flagRun = false;
 bool flagRunList = false;
 string runPath = "";
@@ -77,7 +82,8 @@ inline std::vector<ManifestEntry> readManifest(const std::string& manifestPath) 
     return entries;
 }
 
-int runTest(string path, vector<int> params) {
+TestResult runTest(string path, vector<int> params) {
+    TestResult res;
     ifstream file(path);
     if (!file.is_open()) {
         throw logic_error(string() + "Error: Could not open file: " + path);
@@ -108,12 +114,18 @@ int runTest(string path, vector<int> params) {
     }
 
     toSSA(cfg);
-
+    
     if(dumpSSAOutput) {
         println("{}", cfg->toString());
     }
 
-    int res = interpretCFG(cfg, params, flagTestLiveness);
+    bool valid = verifySSA(cfg);
+    res.validSSA = valid;
+    if(!valid) {
+        return res;
+    }
+
+    res.result = interpretCFG(cfg, params, flagTestLiveness);
 
     return res;
 
@@ -212,18 +224,22 @@ int main(int argc, char *argv[]) {
     ///////////////////////////////
 
     if(flagRun) {
-        int res = runTest(runPath, runParams);
-        if(flagExpect) {
-            if(res == expectedReturn) {
+        TestResult res = runTest(runPath, runParams);
+        if(!res.validSSA) {
+            println("Fail!");
+            println("SSA verify failed");
+            return 1;
+        } else if(flagExpect) {
+            if(res.result == expectedReturn) {
                 println("Pass!");
                 return 0;
             } else {
                 println("Fail!");
-                println("Actual: {}, Expected: {}", res, expectedReturn);
+                println("Actual: {}, Expected: {}", res.result, expectedReturn);
                 return 1;
             }
         } else {
-            println("Result: {}", res);
+            println("Result: {}", res.result);
             return 0;
         }
     } else if(flagRunList) {
@@ -231,15 +247,19 @@ int main(int argc, char *argv[]) {
         int passCount = 0;
         int failCount = 0;
         for(size_t i = 0; i < manifest.size(); i++) {
-            int res = runTest(manifest[i].path, manifest[i].inputs);
+            TestResult res = runTest(manifest[i].path, manifest[i].inputs);
             int expected = manifest[i].expected;
             int testNum = manifest[i].line;
-            if(res == expected) {
+            if(!res.validSSA) {
+                println("Test [{:3}]: Fail!", testNum);
+                println("\tInvalid SSA");
+                failCount++;
+            } else if(res.result == expected) {
                 // println("Test [{:3}]: Pass!", testNum);
                 passCount++;
             } else {
                 println("Test [{:3}]: Fail!", testNum);
-                println("\tActual: {}, Expected: {}", res, expected);
+                println("\tActual: {}, Expected: {}", res.result, expected);
                 failCount++;
             }
         }

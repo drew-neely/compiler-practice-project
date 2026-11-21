@@ -200,6 +200,149 @@ void toSSA(CFG* cfg) {
     rename(cfg, dominance);
 }
 
-void verifySSA(CFG* cfg) {
-    // TODO : Unimplemented
+template<typename... Args>
+bool check(bool cond, std::format_string<Args...> fmt, Args&&... args) {
+    if(!cond) {
+        std::print(stderr, "Error: ");
+        std::println(stderr, fmt, std::forward<Args>(args)...);
+    }
+    return cond;
+}
+
+bool operandIsLegalValue(const CFGOperand& operand, const CFGSymbolTable& symbolTable) {
+    switch(operand.type) {
+        case CFGOperandType::None : return false;
+        case CFGOperandType::Reg : return operand.value >= 0 && operand.value < (int) symbolTable.regCount;
+        case CFGOperandType::Imm : return true;
+        default: return false;
+    }
+}
+
+bool verifySSA(CFG* cfg) {
+
+    bool valid = true;
+
+    size_t numBlocks = cfg->blocks.size();
+    size_t numRegs = cfg->symbolTable.regCount;
+
+    for(size_t b = 0; b < numBlocks; b ++) {
+        const CFGBlock& block = cfg->blocks[b];
+
+        // check block is successor to predecessors
+        for(size_t p = 0; p < block.preds.size(); p++) {
+            bool matches = false;
+            int pred = block.preds[p];
+            for(size_t ps = 0; ps < cfg->blocks[pred].succs.size(); ps++) {
+                if(cfg->blocks[pred].succs[ps] == (int)b) {
+                    matches = true;
+                    break;
+                }
+            }
+            valid &= check(matches, "Block {} has {} as a predecessor but block {} does not have block {} as a successor",
+                    b, pred, pred, b);
+        }
+
+        // check block is predecessor to successors
+        for(size_t s = 0; s < block.succs.size(); s++) {
+            bool matches = false;
+            int succ = block.succs[s];
+            for(size_t sp = 0; sp < cfg->blocks[succ].preds.size(); sp++) {
+                if(cfg->blocks[succ].preds[sp] == (int)b) {
+                    matches = true;
+                    break;
+                }
+            }
+            valid &= check(matches, "Block {} has {} as a predecessor but block {} does not have block {} as a successor",
+                    b, succ, succ, b);
+        }
+    }
+
+    // Root block has no predecessors
+    valid &= check(cfg->blocks[0].preds.size() == 0, "Root block has predecessors");
+
+    // Check each reg is assigned to exactly once
+    // Check each dest and all operands are valid
+    // check terminator is valid and block has expected number of succesors
+    // each phis incoming list exactly matches block predecessors
+    BitSet regsAssigned(numRegs);
+    for(size_t param = 0; param < cfg->symbolTable.parameters.size(); param++) {
+        regsAssigned.add(param);
+    }
+    for(size_t b = 0; b < numBlocks; b ++) {
+        const CFGBlock& block = cfg->blocks[b];
+        BitSet predBlocks(numBlocks);
+        for(int p : block.preds) {
+            predBlocks.add(p);
+        }
+        for(size_t p = 0; p < block.phis.size(); p++) {
+            const CFGPhi& phi = block.phis[p];
+            valid &= check(phi.dest >= 0 && phi.dest < (int)numRegs, "Block {} phi {} has write to illegal reg {}", b, p, phi.dest);
+            valid &= check(!regsAssigned.contains(phi.dest) || phi.dest >= (int)cfg->symbolTable.parameters.size(), "Block {} phi {} is write to parameter r{}", b, p, phi.dest);
+            valid &= check(!regsAssigned.contains(phi.dest) || phi.dest < (int)cfg->symbolTable.parameters.size(), "Multiple writes to r{}", phi.dest);
+            regsAssigned.add(phi.dest);
+            BitSet incomingBlocks(numBlocks);
+            for(const auto& [predBlock, operand] : phi.incoming) {
+                valid &= check(predBlock >= 0 && predBlock < (int)numBlocks, "Block {} phi {} has reference to illegal block {}", b, p, predBlock);
+                valid &= check(operandIsLegalValue(operand, cfg->symbolTable), "Block {} phi {} has illegal operand from block {}", b, p, predBlock);
+                incomingBlocks.add(predBlock);
+            }
+            valid &= check(predBlocks == incomingBlocks, "Block {} phi {} list of incoming blocks does not match the blocks predecessors", b, p);
+        }
+        
+        for(size_t i = 0; i < block.instrs.size(); i++) {
+            const CFGInstr& instr = block.instrs[i];
+            valid &= check(!regsAssigned.contains(instr.dest) || instr.dest >= (int)cfg->symbolTable.parameters.size(), "Block {} instr {} is write to parameter r{}", b, i, instr.dest);
+            valid &= check(!regsAssigned.contains(instr.dest) || instr.dest < (int)cfg->symbolTable.parameters.size(), "Multiple writes to r{}", instr.dest);
+            regsAssigned.add(instr.dest);
+            switch(instr.type) {
+                case CFGInstrType::Copy : 
+                    valid &= check(operandIsLegalValue(instr.lhs, cfg->symbolTable), "Block {} instr {} has illegal lhs", b, i);
+                    valid &= check(instr.rhs.type == CFGOperandType::None, "Block {} instr {} is single op instr - rhs is not None type", b, i);
+                    break;
+                case CFGInstrType::Add  :
+                case CFGInstrType::Sub  :
+                case CFGInstrType::Mul  :
+                case CFGInstrType::Div  :
+                case CFGInstrType::Mod  :
+                case CFGInstrType::LT   :
+                case CFGInstrType::GT   :
+                case CFGInstrType::LTEQ :
+                case CFGInstrType::GTEQ :
+                case CFGInstrType::EQ   : 
+                    valid &= check(operandIsLegalValue(instr.lhs, cfg->symbolTable), "Block {} instr {} has illegal lhs", b, i);
+                    valid &= check(operandIsLegalValue(instr.rhs, cfg->symbolTable), "Block {} instr {} has illegal rhs", b, i);
+                    break;
+                case CFGInstrType::None : 
+                    valid &= check(false, "Block {} instr {} has none type", b, i); 
+                    break;
+            }
+        }
+
+        // check terminator is valid and block has expected number of successors
+        const CFGTerminator& terminator = block.terminator;
+        switch(terminator.type) {
+            case CFGTerminatorType::None : 
+                valid &= check(false, "block {} has None type terminator", b);
+                break;
+            case CFGTerminatorType::Jump : 
+                valid &= check(block.succs.size() == 1, "block {} has jump terminator but has {} succesors", b, block.succs.size());
+                valid &= check(terminator.value.type == CFGOperandType::None, "block {} with terminator type Jump has value which is not None type", b);
+                break;
+            case CFGTerminatorType::Branch :
+                valid &= check(block.succs.size() == 2, "block {} has branch terminator but has {} succesors", b, block.succs.size());
+                valid &= check(operandIsLegalValue(terminator.value, cfg->symbolTable), "block {} with terminator type Branch has illegal operand", b);
+                break;
+            case CFGTerminatorType::Return : 
+                valid &= check(block.succs.size() == 0, "block {} has return terminator but has {} succesors", b, block.succs.size());
+                valid &= check(operandIsLegalValue(terminator.value, cfg->symbolTable), "block {} with terminator type Return has illegal value", b);
+                break;
+        }
+    }
+    for(size_t r = 0; r < numRegs; r++) {
+        valid &= check(regsAssigned.contains(r), "r{} is never written to", r);
+    }
+
+    // TODO: check that every use of every reg is after def
+
+    return valid;
 }

@@ -9,4 +9,4 @@
 using namespace std;
 
 void toSSA(CFG* cfg);
-void verifySSA(CFG* cfg);
+bool verifySSA(CFG* cfg);
