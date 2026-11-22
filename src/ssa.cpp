@@ -30,7 +30,7 @@ void placePhis(CFG* cfg, const Liveness& liveness, const Dominance& dominance) {
         BitSet allWriters(numBlocks);
         vector<int> writers;
         // check if block 0 is a writer
-        if(reg < cfg->symbolTable.parameters.size() || containsWriteToReg(reg, cfg->blocks[0])) {
+        if(reg < cfg->symbolTable.paramCount || containsWriteToReg(reg, cfg->blocks[0])) {
             writers.push_back(0);
             allWriters.add(0);
         }
@@ -130,7 +130,7 @@ void rename(CFG* cfg, const Dominance& dominance) {
     // renamedCount[<block>][<reg>] = number of new names var recieved while renaming block
     vector<vector<int>> renamedCount(numBlocks, vector<int>(numRegs, 0));
 
-    for(size_t p = 0; p < cfg->symbolTable.parameters.size(); p++) {
+    for(size_t p = 0; p < cfg->symbolTable.paramCount; p++) {
         regStacks[p].push_back(p);
     }
     
@@ -265,7 +265,7 @@ bool verifySSA(CFG* cfg) {
     // check terminator is valid and block has expected number of succesors
     // each phis incoming list exactly matches block predecessors
     BitSet regsAssigned(numRegs);
-    for(size_t param = 0; param < cfg->symbolTable.parameters.size(); param++) {
+    for(size_t param = 0; param < cfg->symbolTable.paramCount; param++) {
         regsAssigned.add(param);
     }
     for(size_t b = 0; b < numBlocks; b ++) {
@@ -277,8 +277,8 @@ bool verifySSA(CFG* cfg) {
         for(size_t p = 0; p < block.phis.size(); p++) {
             const CFGPhi& phi = block.phis[p];
             valid &= check(phi.dest >= 0 && phi.dest < (int)numRegs, "Block {} phi {} has write to illegal reg {}", b, p, phi.dest);
-            valid &= check(!regsAssigned.contains(phi.dest) || phi.dest >= (int)cfg->symbolTable.parameters.size(), "Block {} phi {} is write to parameter r{}", b, p, phi.dest);
-            valid &= check(!regsAssigned.contains(phi.dest) || phi.dest < (int)cfg->symbolTable.parameters.size(), "Multiple writes to r{}", phi.dest);
+            valid &= check(!regsAssigned.contains(phi.dest) || phi.dest >= (int)cfg->symbolTable.paramCount, "Block {} phi {} is write to parameter r{}", b, p, phi.dest);
+            valid &= check(!regsAssigned.contains(phi.dest) || phi.dest < (int)cfg->symbolTable.paramCount, "Multiple writes to r{}", phi.dest);
             regsAssigned.add(phi.dest);
             BitSet incomingBlocks(numBlocks);
             for(const auto& [predBlock, operand] : phi.incoming) {
@@ -291,8 +291,8 @@ bool verifySSA(CFG* cfg) {
         
         for(size_t i = 0; i < block.instrs.size(); i++) {
             const CFGInstr& instr = block.instrs[i];
-            valid &= check(!regsAssigned.contains(instr.dest) || instr.dest >= (int)cfg->symbolTable.parameters.size(), "Block {} instr {} is write to parameter r{}", b, i, instr.dest);
-            valid &= check(!regsAssigned.contains(instr.dest) || instr.dest < (int)cfg->symbolTable.parameters.size(), "Multiple writes to r{}", instr.dest);
+            valid &= check(!regsAssigned.contains(instr.dest) || instr.dest >= (int)cfg->symbolTable.paramCount, "Block {} instr {} is write to parameter r{}", b, i, instr.dest);
+            valid &= check(!regsAssigned.contains(instr.dest) || instr.dest < (int)cfg->symbolTable.paramCount, "Multiple writes to r{}", instr.dest);
             regsAssigned.add(instr.dest);
             switch(instr.type) {
                 case CFGInstrType::Copy : 

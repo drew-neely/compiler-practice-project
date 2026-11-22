@@ -10,6 +10,7 @@
 #include "liveness.h"
 #include "dominance.h"
 #include "ssa.h"
+#include "optimization.h"
 
 using namespace std;
 
@@ -58,6 +59,12 @@ int main(int argc, char *argv[]) {
     toSSA(cfg);
     
     println("SSA:\n{}", cfg->toString());
+
+    verifySSA(cfg);
+
+    optimize(cfg);
+
+    println("Optimized SSA:\n{}", cfg->toString());
 
     verifySSA(cfg);
 }

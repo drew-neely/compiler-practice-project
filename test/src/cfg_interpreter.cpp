@@ -23,9 +23,9 @@ int interpretCFG(CFG* cfg, vector<int>& parameters, bool testLiveness) {
     }
 
     // Init registers
-    if(cfg->symbolTable.parameters.size() != parameters.size()) {
+    if(cfg->symbolTable.paramCount != parameters.size()) {
         throw invalid_argument("Unexpected number of parameters passed");
-    } else if(cfg->symbolTable.parameters.size() > cfg->symbolTable.regCount) {
+    } else if(cfg->symbolTable.paramCount > cfg->symbolTable.regCount) {
         throw invalid_argument("CFG has more parameters than symbols allocated");
     }
     vector<int> regs(cfg->symbolTable.regCount);

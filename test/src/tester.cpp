@@ -9,6 +9,7 @@
 #include "parser.h"
 #include "cfg.h"
 #include "ssa.h"
+#include "optimization.h"
 #include "cfg_interpreter.h"
 
 using namespace std;
@@ -39,6 +40,7 @@ bool dumpLexerOutput = false;
 bool dumpASTOutput = false;
 bool dumpCFGOutput = false;
 bool dumpSSAOutput = false;
+bool dumpOPTOutput = false;
 
 inline std::vector<ManifestEntry> readManifest(const std::string& manifestPath) {
     std::ifstream file(manifestPath);
@@ -120,12 +122,25 @@ TestResult runTest(string path, vector<int> params) {
     }
 
     bool valid = verifySSA(cfg);
-    res.validSSA = valid;
     if(!valid) {
+        res.validSSA = false;
+        return res;
+    }
+
+    optimize(cfg);
+
+    if(dumpOPTOutput) {
+        println("{}", cfg->toString());
+    }
+
+    valid = verifySSA(cfg);
+    if(!valid) {
+        res.validSSA = false;
         return res;
     }
 
     res.result = interpretCFG(cfg, params, flagTestLiveness);
+    res.validSSA = true;
 
     return res;
 
@@ -202,11 +217,14 @@ int main(int argc, char *argv[]) {
             dumpCFGOutput = true;
         } else if(arg == "--dump-ssa") {
             dumpSSAOutput = true;
-        } else if (arg == "--dump-all") {
+        } else if(arg == "--dump-opt") {
+            dumpOPTOutput = true;
+        } else if(arg == "--dump-all") {
             dumpLexerOutput = true;
             dumpASTOutput = true;
             dumpCFGOutput = true;
             dumpSSAOutput = true;
+            dumpOPTOutput = true;
         } else {
             throw invalid_argument(string() + "Unexpected arg found in args : " + arg);
         }

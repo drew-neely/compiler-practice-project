@@ -174,39 +174,18 @@ struct CFGBlock {
 
 struct CFGSymbolTable {
     size_t regCount = 0;
-    vector<string> parameters;
-    map<string, int> symbols = {};
+    size_t paramCount = 0;
 
     int getReg() {
         return regCount++;
     }
-
-    int getReg(string name) {
-        if (symbols.find(name) != symbols.end()) {
-            return symbols[name];
-        } else {
-            return -1;
-        }
-    }
-
-    int newSymbol(string symbol) {
-        if (symbols.find(symbol) != symbols.end()) {
-            throw logic_error("Attempting to add already existing symbol");
-        } else {
-            int reg = regCount++;
-            symbols[symbol] = reg;
-            return reg;
-        }
-    }
     
-    int newParam(string param) {
-        if(parameters.size() != regCount) {
+    int getParam() {
+        if(paramCount != regCount) {
             throw logic_error("Attempting to add paramter after a non-parameter has been added");
         }
-        int reg = newSymbol(param);
-        parameters.push_back(param);
-        symbols[param] = reg;
-        return reg;
+        paramCount++;
+        return regCount++;
     }
 };
 
