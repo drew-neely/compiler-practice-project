@@ -69,9 +69,7 @@ ASTNode* step(CFG* cfg, int& blockId, ASTNode* ast, map<string, int>& symbols) {
         int thenBlockId = cfg->blocks.size();
         cfg->blocks.emplace_back(thenBlockId);
 
-        cfg->blocks[blockId].succs.push_back(thenBlockId);
-        cfg->blocks[thenBlockId].preds.push_back(blockId);
-
+        cfg->addEdge(blockId, thenBlockId);
         ASTNode* blockAstPtr = ast->lhs;
         int thenBlockIdPtr = thenBlockId;
         while(blockAstPtr) {
@@ -83,8 +81,7 @@ ASTNode* step(CFG* cfg, int& blockId, ASTNode* ast, map<string, int>& symbols) {
             int elseBlockId = cfg->blocks.size();
             cfg->blocks.emplace_back(elseBlockId);
 
-            cfg->blocks[blockId].succs.push_back(elseBlockId);
-            cfg->blocks[elseBlockId].preds.push_back(blockId);
+            cfg->addEdge(blockId, elseBlockId);
 
             ASTNode* blockAstPtr = ast->rhs;
             elseBlockIdPtr = elseBlockId;
@@ -92,48 +89,51 @@ ASTNode* step(CFG* cfg, int& blockId, ASTNode* ast, map<string, int>& symbols) {
                 blockAstPtr = step(cfg, elseBlockIdPtr, blockAstPtr, symbols);
             }
         }
+        
+        bool thenBlockIsReturn = thenBlockIdPtr < 0 || cfg->blocks[thenBlockIdPtr].terminator.type == CFGTerminatorType::Return;
+        bool elseBlockIsReturn = ast->rhs && (elseBlockIdPtr < 0 || cfg->blocks[elseBlockIdPtr].terminator.type == CFGTerminatorType::Return);
 
-        int joinBlockId = cfg->blocks.size();
-        cfg->blocks.emplace_back(joinBlockId);
-
-        if(cfg->blocks[thenBlockIdPtr].terminator.type != CFGTerminatorType::Return) {
-            if(cfg->blocks[thenBlockIdPtr].terminator.type != CFGTerminatorType::None) {
-                throw logic_error("Unexpected terminator for body of then block");
-            }
-            cfg->blocks[thenBlockIdPtr].succs.push_back(joinBlockId);
-            cfg->blocks[joinBlockId].preds.push_back(thenBlockIdPtr);
-            cfg->blocks[thenBlockIdPtr].terminator = CFGTerminator(CFGTerminatorType::Jump);
-        }
-        if(elseBlockIdPtr >= 0) {
-            if(cfg->blocks[elseBlockIdPtr].terminator.type != CFGTerminatorType::Return) {
-                if(cfg->blocks[elseBlockIdPtr].terminator.type != CFGTerminatorType::None) {
-                    throw logic_error("Unexpected terminator for body of else block");
+        if(!thenBlockIsReturn || !elseBlockIsReturn) {
+            int joinBlockId = cfg->blocks.size();
+            cfg->blocks.emplace_back(joinBlockId);
+            if(thenBlockIdPtr >= 0) {
+                if(!thenBlockIsReturn) {
+                    if(cfg->blocks[thenBlockIdPtr].terminator.type != CFGTerminatorType::None) {
+                        throw logic_error("Unexpected terminator for body of then block");
+                    }
+                    cfg->addEdge(thenBlockIdPtr, joinBlockId);
+                    cfg->blocks[thenBlockIdPtr].terminator = CFGTerminator(CFGTerminatorType::Jump);
                 }
-                cfg->blocks[elseBlockIdPtr].succs.push_back(joinBlockId);
-                cfg->blocks[joinBlockId].preds.push_back(elseBlockIdPtr);
-                cfg->blocks[elseBlockIdPtr].terminator = CFGTerminator(CFGTerminatorType::Jump);
             }
+            if(ast->rhs) {
+                if(!elseBlockIsReturn) {
+                    if(cfg->blocks[elseBlockIdPtr].terminator.type != CFGTerminatorType::None) {
+                        throw logic_error("Unexpected terminator for body of else block");
+                    }
+                    cfg->addEdge(elseBlockIdPtr, joinBlockId);
+                    cfg->blocks[elseBlockIdPtr].terminator = CFGTerminator(CFGTerminatorType::Jump);
+                }
+            } else {
+                cfg->addEdge(blockId, joinBlockId);
+            }
+            blockId = joinBlockId;
+            return ast->next;
         } else {
-            cfg->blocks[blockId].succs.push_back(joinBlockId);
-            cfg->blocks[joinBlockId].preds.push_back(blockId);
+            blockId = -1;
+            return nullptr;
         }
-
-        blockId = joinBlockId;
-        return ast->next;
     } else if(ast->type == ASTNodeType::StmtWhile) { // while
         int condBlockId = cfg->blocks.size();
         cfg->blocks.emplace_back(condBlockId);
         CFGOperand cond = lowerExpr(cfg, condBlockId, ast->cond, symbols);
         cfg->blocks[blockId].terminator = CFGTerminator(CFGTerminatorType::Jump);
-        cfg->blocks[blockId].succs.push_back(condBlockId);
-        cfg->blocks[condBlockId].preds.push_back(blockId);
+        cfg->addEdge(blockId, condBlockId);
         cfg->blocks[condBlockId].terminator = CFGTerminator(CFGTerminatorType::Branch, cond);
 
         int bodyBlockId = cfg->blocks.size();
         cfg->blocks.emplace_back(bodyBlockId);
 
-        cfg->blocks[condBlockId].succs.push_back(bodyBlockId);
-        cfg->blocks[bodyBlockId].preds.push_back(condBlockId);
+        cfg->addEdge(condBlockId, bodyBlockId);
         
         ASTNode* blockAstPtr = ast->lhs;
         int bodyBlockIdPtr = bodyBlockId;
@@ -145,19 +145,16 @@ ASTNode* step(CFG* cfg, int& blockId, ASTNode* ast, map<string, int>& symbols) {
             if(cfg->blocks[bodyBlockIdPtr].terminator.type != CFGTerminatorType::None) {
                 throw logic_error("Unexpected terminator for body of wihle");
             }
-            cfg->blocks[bodyBlockIdPtr].succs.push_back(condBlockId);
-            cfg->blocks[condBlockId].preds.push_back(bodyBlockIdPtr);
+            cfg->addEdge(bodyBlockIdPtr, condBlockId);
             cfg->blocks[bodyBlockIdPtr].terminator = CFGTerminator(CFGTerminatorType::Jump);
         }
 
         int joinBlockId = cfg->blocks.size();
         cfg->blocks.emplace_back(joinBlockId);
-        cfg->blocks[joinBlockId].preds.push_back(condBlockId);
-        cfg->blocks[condBlockId].succs.push_back(joinBlockId);
+        cfg->addEdge(condBlockId, joinBlockId);
 
         blockId = joinBlockId;
         return ast->next;
-        throw logic_error("Incomplete");
     } else if(ast->type == ASTNodeType::StmtReturn) {
         CFGOperand retVal = lowerExpr(cfg, blockId, ast->lhs, symbols);
         cfg->blocks[blockId].terminator = CFGTerminator(CFGTerminatorType::Return, retVal);

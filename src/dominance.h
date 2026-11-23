@@ -64,4 +64,4 @@ struct Dominance {
     }
 };
 
-Dominance computeDominance(CFG* cfg);
+Dominance computeDominance(CFG* cfg, bool forward=true);

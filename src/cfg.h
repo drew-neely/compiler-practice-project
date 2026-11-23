@@ -35,6 +35,16 @@ struct CFGPhi {
     CFGPhi() {}
     CFGPhi(int dest) : dest(dest) {}
 
+    vector<int> getUsedRegs() {
+        vector<int> used;
+        for(const auto& [_, operand] : incoming) {
+            if(operand.type == CFGOperandType::Reg) {
+                used.push_back(operand.value);
+            }
+        }
+        return used;
+    }
+
     string toString() const {
         string res = string() + "phi r" + to_string(dest) + " ";
         bool first = true;
@@ -192,6 +202,22 @@ struct CFGSymbolTable {
 struct CFG {
     vector<CFGBlock> blocks; // root is always the first block in blocks
     CFGSymbolTable symbolTable = CFGSymbolTable();
+
+    void addEdge(size_t blockA, size_t blockB) {
+        auto forwardIdx = std::find(blocks[blockA].succs.begin(), blocks[blockA].succs.end(), blockB);
+        auto backIdx    = std::find(blocks[blockB].preds.begin(), blocks[blockB].preds.end(), blockA);
+        if(forwardIdx == blocks[blockA].succs.end()) {
+            blocks[blockA].succs.push_back(blockB);
+        }
+        if(backIdx == blocks[blockB].preds.end()) {
+            blocks[blockB].preds.push_back(blockA);
+        }
+    }
+
+    void removeEdge(size_t blockA, size_t blockB) {
+        erase(blocks[blockA].succs, blockB);
+        erase(blocks[blockB].preds, blockA);
+    }
 
     string toString() const {
         string res = "";

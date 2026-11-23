@@ -5,6 +5,8 @@
 #include "bitset.h"
 #include "cfg.h"
 
+using namespace std;
+
 void compressBlocks(CFG* cfg) {
     // build list of non-orphan blocks
     BitSet liveBlocks(cfg->blocks.size());
@@ -125,7 +127,7 @@ void compressRegs(CFG* cfg) {
 }
 
 void optimize(CFG* cfg) {
-    compressBlocks(cfg);
     optimDCE(cfg);
     compressRegs(cfg);
+    compressBlocks(cfg);
 }
