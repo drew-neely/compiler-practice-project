@@ -1,0 +1,21 @@
+input a b;
+t = a * 2;
+x = t + 1;
+y = b + 2;
+dead = a * 100;
+count = 0;
+i = 0;
+while (i < b) {
+    count = count + 1;
+    i = i + 1;
+}
+z = 1;
+if (a > 0) { z = 2; }
+w = 0;
+if (b > 100) { w = 5; }
+if (a > 10) {
+    r = x + z;
+    return r;
+}
+r2 = y + z;
+return r2;

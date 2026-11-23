@@ -1,0 +1,5 @@
+input a;
+t = a * 2;
+x = t + 1;
+y = a + 2;
+if (a > 0) { return x; } else { return y; }

@@ -1,0 +1,13 @@
+input a b;
+
+if(a < 0) {
+    a = 2;
+    while(b > 0) {
+        b = b - 1;
+    }
+    a = 1;
+} else {
+    a = 3;
+}
+
+return a;

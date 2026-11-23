@@ -101,3 +101,33 @@ test20.tinyc 0 0
 test20.tinyc -3 -3
 test21.tinyc 8 7
 test21.tinyc -1 -2
+test22.tinyc 5 0
+test23.tinyc 1 0
+test23.tinyc 0 5
+test24.tinyc 3 -5
+test24.tinyc 10 10
+test25.tinyc -5 -5
+test25.tinyc 10 10
+test26.tinyc 1 6
+test26.tinyc 0 -1
+test27.tinyc 11 5
+test27.tinyc -3 -5 
+test28.tinyc 43 20 3
+test28.tinyc 8 5 4
+test28.tinyc 5 -3 2
+test28.tinyc 3 0 0
+test28.tinyc 25 11 0
+test28.tinyc 154 10 150
+test28.tinyc 203 -5 200
+test28.tinyc 25 11 101
+test28.tinyc 104 1 100
+test28.tinyc 203 100 -4
+test29.tinyc 3 10 0
+test29.tinyc 1 -10 10
+test29.tinyc 1 -10 -5
+test30.tinyc 1 5
+test30.tinyc 2 15
+test31.tinyc 1 -1 -1
+test31.tinyc 2 -1 1
+test31.tinyc 3 1 -1
+test31.tinyc 4 1 1

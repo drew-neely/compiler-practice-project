@@ -1,0 +1,5 @@
+input a;
+while(a < 10) {
+    return 1;
+}
+return 2;
