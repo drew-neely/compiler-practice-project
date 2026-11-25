@@ -19,6 +19,17 @@ struct CFGOperand {
     CFGOperand() {}
     CFGOperand(CFGOperandType type, int value) : type(type), value(value) {}
 
+    bool operator==(const CFGOperand& other) const {
+        if(other.type != type) {
+            return false;
+        }
+        switch(type) {
+            case CFGOperandType::Reg  : return value == other.value;
+            case CFGOperandType::Imm  : return value == other.value;
+            case CFGOperandType::None : return true;
+        }
+    }
+
     string toString() const {
         switch(type) {
             case CFGOperandType::Reg  : return string("r") + to_string(value);

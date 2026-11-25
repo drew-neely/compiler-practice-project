@@ -7,7 +7,7 @@
 
 using namespace std;
 
-void compressBlocks(CFG* cfg) {
+bool compressBlocks(CFG* cfg) {
     // build list of non-orphan blocks
     BitSet liveBlocks(cfg->blocks.size());
     vector<int> blocksToIter = {0};
@@ -21,6 +21,11 @@ void compressBlocks(CFG* cfg) {
                 blocksToIter.push_back(cfg->blocks[currentBlock].succs[s]);
             }
         }
+    }
+
+    // early return if all blocks are live
+    if(liveBlocks.isFull()) {
+        return false;
     }
     
     // shift blocks to overwrite dead blocks
@@ -64,9 +69,10 @@ void compressBlocks(CFG* cfg) {
         }
         block.preds = newPreds;
     }
+    return true;
 }
 
-void compressRegs(CFG* cfg) {
+bool compressRegs(CFG* cfg) {
     // Count number of live registers (assumes all regs are written to)
     BitSet liveRegs(cfg->symbolTable.regCount);
     for(size_t p = 0; p < cfg->symbolTable.paramCount; p++) {
@@ -82,6 +88,11 @@ void compressRegs(CFG* cfg) {
             CFGInstr& instr = block.instrs[i];
             liveRegs.add(instr.dest);
         }
+    }
+
+    // return early if all regs are used
+    if(liveRegs.isFull()) {
+        return false;
     }
 
     // Count number of live regs and each regs new id
@@ -124,10 +135,157 @@ void compressRegs(CFG* cfg) {
         }
     }
     cfg->symbolTable.regCount = numLiveRegs;
+    return true;
 }
 
-void optimize(CFG* cfg) {
-    optimDCE(cfg);
-    compressRegs(cfg);
-    compressBlocks(cfg);
+void spliceOut(CFG* cfg, int blockId) {
+    CFGBlock& block = cfg->blocks[blockId];
+    int targetBlockId = block.succs[0];
+    CFGBlock& targetBlock = cfg->blocks[targetBlockId];
+    map<int, CFGOperand> phiOperands; // keyed by phis dest
+    for(CFGPhi& phi : targetBlock.phis) {
+        map<int, CFGOperand> newIncoming;
+        for(auto& [inBlock, operand] : phi.incoming) {
+            if(inBlock == blockId) {
+                phiOperands[phi.dest] = operand;
+            } else {
+                newIncoming[inBlock] = operand;
+            }
+        }
+        phi.incoming = newIncoming;
+    }
+    cfg->removeEdge(blockId, targetBlockId);
+    for(int pred : block.preds) {
+        CFGBlock& predBlock = cfg->blocks[pred];
+        for(size_t ps = 0; ps < predBlock.succs.size(); ps++) {
+            if(predBlock.succs[ps] == blockId) {
+                predBlock.succs[ps] = targetBlockId;
+            }
+        }
+        targetBlock.preds.push_back(pred);
+        for(CFGPhi& phi : targetBlock.phis) {
+            if(phi.incoming.contains(pred) && phi.incoming[pred] != phiOperands[phi.dest]) {
+                throw logic_error("Splicing block corrupts phi");
+            }
+            phi.incoming[pred] = phiOperands[phi.dest];
+        }
+    }
+    block.terminator.type = CFGTerminatorType::None;
+    block.preds = {};
+}
+
+// merge b into its successor
+void merge(CFG* cfg, int blockId) {
+    CFGBlock& block = cfg->blocks[blockId];
+    CFGTerminator& term = block.terminator;
+    int succId = block.succs[0];
+    CFGBlock& succBlock = cfg->blocks[succId];
+    block.instrs.append_range(succBlock.instrs);
+    term = succBlock.terminator;
+    cfg->removeEdge(blockId, succId);
+
+    for(int succSucc : succBlock.succs) {
+        CFGBlock& succSuccBlock = cfg->blocks[succSucc];
+        for(CFGPhi& phi : succSuccBlock.phis) {
+            map<int, CFGOperand> newIncoming;
+            for(auto& [inBlock, operand] : phi.incoming) {
+                if(inBlock == succId) {
+                    newIncoming[blockId] = operand;
+                } else {
+                    newIncoming[inBlock] = operand;
+                }
+            }
+            phi.incoming = newIncoming;
+        }
+    }
+    for(int succSucc : succBlock.succs) {
+        cfg->removeEdge(succId, succSucc);
+        cfg->addEdge(blockId, succSucc);
+    }
+    succBlock = CFGBlock(succId);
+}
+
+void straigtenBranch(CFG* cfg, int blockId, int succId) {
+    CFGBlock& block = cfg->blocks[blockId];
+    CFGTerminator& term = block.terminator;
+
+    while(!block.succs.empty()) {
+        cfg->removeEdge(blockId, block.succs[0]);
+    }
+    cfg->addEdge(blockId, succId);
+    term.type = CFGTerminatorType::Jump;
+    term.value.type = CFGOperandType::None;
+}
+
+bool simplify(CFG* cfg) {
+    bool anyChange = false;
+    bool changed = true;
+    while(changed) {
+        changed = false;
+
+        // eliminate empty blocks
+        for(size_t b = 1; b < cfg->blocks.size(); b++) {
+            CFGBlock& block = cfg->blocks[b];
+            CFGTerminator& term = block.terminator;
+            if(term.type == CFGTerminatorType::Jump && block.instrs.empty() && block.phis.empty()) {
+                if(b != 0 || cfg->blocks[block.succs[0]].phis.empty()) {
+                    spliceOut(cfg, b);
+                    changed = true;
+                }
+            }
+        }
+
+        // merge blocks that always run in order
+        for(size_t b = 0; b < cfg->blocks.size(); b++) {
+            CFGBlock& block = cfg->blocks[b];
+            CFGTerminator& term = block.terminator;
+            if(term.type == CFGTerminatorType::Jump) {
+                int succId = block.succs[0];
+                CFGBlock& succBlock = cfg->blocks[succId];
+                if(succBlock.preds.size() == 1 && succBlock.phis.empty()) {
+                    // merge
+                    merge(cfg, b);
+                    changed = true;
+                }
+            }
+        }
+
+        // remove branches with const condition or same dest
+        for(size_t b = 0; b < cfg->blocks.size(); b++) {
+            CFGBlock& block = cfg->blocks[b];
+            CFGTerminator& term = block.terminator;
+            if(term.type == CFGTerminatorType::Branch) {
+                if(block.succs[0] == block.succs[1]) {
+                    straigtenBranch(cfg, b, block.succs[0]);
+                    changed = true;
+                } else if(term.value.type == CFGOperandType::Imm) {
+                    println("{}", b);
+                    int targetBlock = term.value.value ? block.succs[0] : block.succs[1];
+                    straigtenBranch(cfg, b, targetBlock);
+                    changed = true;
+                }
+            }
+        }
+        anyChange |= changed;
+    }
+    return anyChange;
+}
+
+bool optimize(CFG* cfg) {
+    bool changed;
+    size_t loopCount = 0;
+    do {
+        changed = false;
+        changed |= optimDCE(cfg);
+        changed |= compressRegs(cfg);
+        changed |= simplify(cfg);
+        changed |= compressBlocks(cfg);
+        loopCount += 1;
+    } while(changed && loopCount < MAX_PASSES);
+
+    if(loopCount >= MAX_PASSES) {
+        throw logic_error("Number of optimization passes exceded maximum");
+    } else {
+        return loopCount > 1;
+    }
 }

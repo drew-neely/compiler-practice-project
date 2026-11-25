@@ -1,39 +1,33 @@
 CXX          := clang++
-CXXFLAGS     := -std=c++23 -Wall -Wextra -g -Isrc
-SANFLAGS     := -O0 -fsanitize=address,undefined -fno-omit-frame-pointer
+CXXFLAGS     := -std=c++23 -Wall -Wextra -g -Isrc -MMD -MP
 TARGET       := compiler
 TESTER       := compiler_tester
-HEADERS      := $(wildcard src/*.h)
+
 SRCS         := $(wildcard src/*.cpp)
-LIB_SRCS     := $(filter-out src/main.cpp, $(wildcard src/*.cpp))
-TEST_HEADERS := $(wildcard test/src/*.h)
+LIB_SRCS     := $(filter-out src/main.cpp, $(SRCS))
 TEST_SRCS    := $(wildcard test/src/*.cpp)
 
+OBJS         := $(SRCS:%.cpp=build/obj/%.o)
+LIB_OBJS     := $(LIB_SRCS:%.cpp=build/obj/%.o)
+TEST_OBJS    := $(TEST_SRCS:%.cpp=build/obj/%.o)
+
 all : build/$(TARGET) build/$(TESTER)
-
 compiler : build/$(TARGET)
-
 tester : build/$(TESTER)
 
 clean :
 	rm -rf build
 
-build/$(TARGET) : $(SRCS) $(HEADERS)
-	mkdir -p build/
-	$(CXX) $(CXXFLAGS) $(SRCS) -o build/$(TARGET)
+build/$(TARGET) : $(OBJS)
+	$(CXX) $(CXXFLAGS) $^ -o $@
 
-debug : build/$(TARGET)-debug
+build/$(TESTER) : $(LIB_OBJS) $(TEST_OBJS)
+	$(CXX) $(CXXFLAGS) $^ -o $@
 
-build/$(TARGET)-debug : $(SRCS) $(HEADERS)
-	mkdir -p build/
-	$(CXX) $(CXXFLAGS) $(SANFLAGS) $(SRCS) -o build/$(TARGET)-debug
+build/obj/%.o : %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-tester : build/$(TESTER)
+-include $(OBJS:.o=.d) $(TEST_OBJS:.o=.d)
 
-build/$(TESTER) : $(LIB_SRCS) $(HEADERS) $(TEST_SRCS) $(TEST_HEADERS)
-	mkdir -p build/
-	$(CXX) $(CXXFLAGS) $(LIB_SRCS) $(TEST_SRCS) -o build/$(TESTER)
-
-.PHONY : all clean debug compiler tester
-
-
+.PHONY : all clean compiler tester

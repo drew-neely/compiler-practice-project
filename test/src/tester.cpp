@@ -25,7 +25,8 @@ struct ManifestEntry {
 
 struct TestResult {
     int result;
-    bool validSSA;
+    bool validSSA = true;
+    bool hadException = false;
 };
 
 bool flagRun = false;
@@ -86,64 +87,76 @@ inline std::vector<ManifestEntry> readManifest(const std::string& manifestPath) 
 
 TestResult runTest(string path, vector<int> params) {
     TestResult res;
-    ifstream file(path);
-    if (!file.is_open()) {
-        throw logic_error(string() + "Error: Could not open file: " + path);
-    }
-
-    ostringstream buffer;
-    buffer << file.rdbuf();
-    string programStr = buffer.str();
-
-    vector<LexToken> tokens = lex(programStr);
-
-    if(dumpLexerOutput) {
-        for(size_t i = 0; i < tokens.size(); i++) {
-            println("{}", tokens[i].toString());
+    try {
+        ifstream file(path);
+        if (!file.is_open()) {
+            throw logic_error(string() + "Error: Could not open file: " + path);
         }
-    }
 
-    ASTNode* ast = parse(tokens);
-    
-    if(dumpASTOutput) {
-        println("{}", ast->toString());
-    }
+        ostringstream buffer;
+        buffer << file.rdbuf();
+        string programStr = buffer.str();
 
-    CFG* cfg = lower(ast);
+        vector<LexToken> tokens = lex(programStr);
 
-    if(dumpCFGOutput) {
-        println("{}", cfg->toString());
-    }
+        if(dumpLexerOutput) {
+            for(size_t i = 0; i < tokens.size(); i++) {
+                println("{}", tokens[i].toString());
+            }
+        }
 
-    toSSA(cfg);
-    
-    if(dumpSSAOutput) {
-        println("{}", cfg->toString());
-    }
+        ASTNode* ast = parse(tokens);
+        
+        if(dumpASTOutput) {
+            println("{}", ast->toString());
+        }
 
-    bool valid = verifySSA(cfg);
-    if(!valid) {
-        res.validSSA = false;
+        CFG* cfg = lower(ast);
+
+        if(dumpCFGOutput) {
+            println("{}", cfg->toString());
+        }
+
+        toSSA(cfg);
+        
+        if(dumpSSAOutput) {
+            println("{}", cfg->toString());
+        }
+
+        bool valid = verifySSA(cfg);
+        if(!valid) {
+            res.validSSA = false;
+            return res;
+        }
+
+        optimize(cfg);
+
+        if(dumpOPTOutput) {
+            println("{}", cfg->toString());
+        }
+
+        valid = verifySSA(cfg);
+        if(!valid) {
+            res.validSSA = false;
+            return res;
+        }
+
+        res.result = interpretCFG(cfg, params, flagTestLiveness);
+
+        return res;
+    } catch(const invalid_argument& e) {
+        println(stderr, "Input Error: {}", e.what());
+        res.hadException = true;
+        return res;
+    } catch(const logic_error& e) {
+        println(stderr, "Logic Error: {}", e.what());
+        res.hadException = true;
+        return res;
+    } catch(const exception& e) {
+        println(stderr, "Unexpected Error: {}", e.what());
+        res.hadException = true;
         return res;
     }
-
-    optimize(cfg);
-
-    if(dumpOPTOutput) {
-        println("{}", cfg->toString());
-    }
-
-    valid = verifySSA(cfg);
-    if(!valid) {
-        res.validSSA = false;
-        return res;
-    }
-
-    res.result = interpretCFG(cfg, params, flagTestLiveness);
-    res.validSSA = true;
-
-    return res;
-
 }
 
 int main(int argc, char *argv[]) {
@@ -247,6 +260,10 @@ int main(int argc, char *argv[]) {
             println("Fail!");
             println("SSA verify failed");
             return 1;
+        } else if(res.hadException) {
+            println("Fail!");
+            println("Test saw an exception");
+            return 1;
         } else if(flagExpect) {
             if(res.result == expectedReturn) {
                 println("Pass!");
@@ -271,6 +288,10 @@ int main(int argc, char *argv[]) {
             if(!res.validSSA) {
                 println("Test [{:3}]: Fail!", testNum);
                 println("\tInvalid SSA");
+                failCount++;
+            } else if(res.hadException) {
+                println("Test [{:3}]: Fail!", testNum);
+                println("\tSaw Exception");
                 failCount++;
             } else if(res.result == expected) {
                 // println("Test [{:3}]: Pass!", testNum);

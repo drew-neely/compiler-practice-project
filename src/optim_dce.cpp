@@ -10,7 +10,7 @@
 
 using namespace std;
 
-void optimDCE(CFG* cfg) {
+bool optimDCE(CFG* cfg) {
     Dominance postDominance = computeDominance(cfg, false);
     size_t numBlocks = cfg->blocks.size();
     size_t numRegs = cfg->symbolTable.regCount;
@@ -40,6 +40,9 @@ void optimDCE(CFG* cfg) {
     BitSet usedBranches(numBlocks);
     for(int root : roots) {
         usedBlocks.add(root);
+    }
+    for(size_t p = 0; p < cfg->symbolTable.paramCount; p++) {
+        usedRegs.add(p);
     }
     vector<int> blocksToIterate = roots;
     while(!blocksToIterate.empty()) {
@@ -127,6 +130,8 @@ void optimDCE(CFG* cfg) {
         }
     }
 
+    bool changed = false;
+
     // Sweep the cfg removing unused varaibles
     for(size_t b = 0; b < numBlocks; b++) {
         CFGBlock& block = cfg->blocks[b];
@@ -142,6 +147,7 @@ void optimDCE(CFG* cfg) {
                 livePhiPtr++;
             }
         }
+        changed |= block.phis.size() != livePhiPtr;
         block.phis.erase(block.phis.begin() + livePhiPtr, block.phis.end());
 
         // delete dead instrs
@@ -155,10 +161,10 @@ void optimDCE(CFG* cfg) {
                 liveInstrPtr++;
             }
         }
+        changed |= block.instrs.size() != liveInstrPtr;
         block.instrs.erase(block.instrs.begin() + liveInstrPtr, block.instrs.end());
-
     }
-        
+
     // overwrite unused branches
     for(size_t b = 0; b < numBlocks; b++) {
         CFGBlock& block = cfg->blocks[b];
@@ -169,14 +175,19 @@ void optimDCE(CFG* cfg) {
                 targetBlock = postDominance.iDom[targetBlock];
             }
             if(targetBlock != -1) {
-                for(int succ : block.succs) {
-                    cfg->removeEdge(b, succ);
+                if(block.succs.size() != 1 || block.succs[0] != targetBlock) {
+                    vector<int> oldSuccs = block.succs;
+                    for(int succ : oldSuccs) {
+                        cfg->removeEdge(b, succ);
+                    }
+                    cfg->addEdge(b, targetBlock);
+                    term.type = CFGTerminatorType::Jump;
+                    term.value.type = CFGOperandType::None;
+                    changed = true;
                 }
-                cfg->addEdge(b, targetBlock);
-                term.type = CFGTerminatorType::Jump;
-                term.value.type = CFGOperandType::None;
             }
         }
     }
 
+    return changed;
 }

@@ -4,8 +4,11 @@
 
 using namespace std;
 
-void optimDCE(CFG* cfg);
+#define MAX_PASSES 5000
 
-void compressBlocks(CFG* cfg);
-void compressRegs(CFG* cfg);
-void optimize(CFG* cfg);
+bool optimDCE(CFG* cfg);
+
+bool compressBlocks(CFG* cfg);
+bool compressRegs(CFG* cfg);
+bool simplify(CFG* cfg);
+bool optimize(CFG* cfg);

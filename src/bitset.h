@@ -106,6 +106,24 @@ public:
         }
     }
 
+    bool isEmpty() const {
+        for(uint64_t word : bitmap) {
+            if(word != 0) return false;
+        }
+        return true;
+    }
+    
+    bool isFull() const {
+        for(size_t w = 0; w < bitmap.size(); w++) {
+            uint64_t expected = ~uint64_t{0};
+            if(w + 1 == bitmap.size() && numEntries % 64 != 0) {
+                expected = (uint64_t{1} << (numEntries % 64)) - 1;
+            }
+            if(bitmap[w] != expected) return false;
+        }
+        return true;
+    }
+
     bool operator==(const BitSet&) const = default;
 
     vector<int> toVector() const {
