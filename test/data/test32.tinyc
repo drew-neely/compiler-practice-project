@@ -1,0 +1,7 @@
+input n;
+a = n;
+b = a;
+c = b;
+d = c;
+e = d;
+return e;
