@@ -4,6 +4,7 @@
 #include "optimization.h"
 #include "bitset.h"
 #include "cfg.h"
+#include "ssa.h"
 
 using namespace std;
 
@@ -138,10 +139,13 @@ bool compressRegs(CFG* cfg) {
     return true;
 }
 
+// delete block with id blockId
+// precondition: block being removed has no instruction, has no phis, and is a jmp
 void spliceOut(CFG* cfg, int blockId) {
     CFGBlock& block = cfg->blocks[blockId];
     int targetBlockId = block.succs[0];
     CFGBlock& targetBlock = cfg->blocks[targetBlockId];
+    // remove and record incoming values in phis from blockId
     map<int, CFGOperand> phiOperands; // keyed by phis dest
     for(CFGPhi& phi : targetBlock.phis) {
         map<int, CFGOperand> newIncoming;
@@ -154,6 +158,7 @@ void spliceOut(CFG* cfg, int blockId) {
         }
         phi.incoming = newIncoming;
     }
+    // resturcture cfg edges
     cfg->removeEdge(blockId, targetBlockId);
     for(int pred : block.preds) {
         CFGBlock& predBlock = cfg->blocks[pred];
@@ -163,6 +168,7 @@ void spliceOut(CFG* cfg, int blockId) {
             }
         }
         targetBlock.preds.push_back(pred);
+        // add incoming edge to phi with previously recorded value
         for(CFGPhi& phi : targetBlock.phis) {
             if(phi.incoming.contains(pred) && phi.incoming[pred] != phiOperands[phi.dest]) {
                 throw logic_error("Splicing block corrupts phi");
@@ -170,11 +176,13 @@ void spliceOut(CFG* cfg, int blockId) {
             phi.incoming[pred] = phiOperands[phi.dest];
         }
     }
+    // orphan block so compression will eliminate it
     block.terminator.type = CFGTerminatorType::None;
     block.preds = {};
 }
 
-// merge b into its successor
+// merge successor of block into itself
+// precondition: blockId block is a jump to a block with only 1 predecssor
 void merge(CFG* cfg, int blockId) {
     CFGBlock& block = cfg->blocks[blockId];
     CFGTerminator& term = block.terminator;
@@ -205,6 +213,8 @@ void merge(CFG* cfg, int blockId) {
     succBlock = CFGBlock(succId);
 }
 
+// turn branch into a jump to succId
+// precondition: the branch has immediate value or both edges has the same target
 void straigtenBranch(CFG* cfg, int blockId, int succId) {
     CFGBlock& block = cfg->blocks[blockId];
     CFGTerminator& term = block.terminator;
@@ -215,6 +225,30 @@ void straigtenBranch(CFG* cfg, int blockId, int succId) {
     cfg->addEdge(blockId, succId);
     term.type = CFGTerminatorType::Jump;
     term.value.type = CFGOperandType::None;
+}
+
+// Turn all phis in block into a copy
+// precondition: there is exactly 1 incoming branch to block
+void phisToCopyInstrs(CFG* cfg, int blockId) {
+    CFGBlock& block = cfg->blocks[blockId];
+    int predId = block.preds[0];
+    vector<CFGInstr> newInstrs;
+    for(CFGPhi& phi : block.phis) {
+        newInstrs.push_back(CFGInstr(CFGInstrType::Copy, phi.dest, phi.incoming[predId], -1));
+    }
+    block.phis.clear();
+    block.instrs.insert(block.instrs.begin(), newInstrs.begin(), newInstrs.end());
+}
+
+// convert a single phi into a copy instruction
+// precondition: the specified phi has the same value on all incoming edges
+void phiToCopyInstr(CFG* cfg, int blockId, int phiId) {
+    CFGBlock& block = cfg->blocks[blockId];
+    CFGPhi& phi = block.phis[phiId];
+    CFGOperand& operand = phi.incoming.begin()->second;
+    CFGInstr newInstr(CFGInstrType::Copy, phi.dest, operand, -1);
+    block.phis.erase(block.phis.begin() + phiId);
+    block.instrs.insert(block.instrs.begin(), newInstr);
 }
 
 bool simplify(CFG* cfg) {
@@ -228,7 +262,21 @@ bool simplify(CFG* cfg) {
             CFGBlock& block = cfg->blocks[b];
             CFGTerminator& term = block.terminator;
             if(term.type == CFGTerminatorType::Jump && block.instrs.empty() && block.phis.empty()) {
-                if(b != 0 || cfg->blocks[block.succs[0]].phis.empty()) {
+                int succId = block.succs[0];
+                CFGBlock& succBlock = cfg->blocks[succId];
+                bool canSplice = true;
+                for(int pred : block.preds) {
+                    for(CFGPhi phi : succBlock.phis) {
+                        if(phi.incoming.contains(pred) && phi.incoming[pred] != phi.incoming[b]) {
+                            canSplice = false;
+                            break;
+                        }
+                    }
+                    if(!canSplice) {
+                        break;
+                    }
+                }
+                if(canSplice) {
                     spliceOut(cfg, b);
                     changed = true;
                 }
@@ -259,13 +307,39 @@ bool simplify(CFG* cfg) {
                     straigtenBranch(cfg, b, block.succs[0]);
                     changed = true;
                 } else if(term.value.type == CFGOperandType::Imm) {
-                    println("{}", b);
                     int targetBlock = term.value.value ? block.succs[0] : block.succs[1];
                     straigtenBranch(cfg, b, targetBlock);
                     changed = true;
                 }
             }
         }
+
+        // convert phis with only one incoming edge to copies
+        // convert phis with the same value for every incoming edge to copies
+        for(size_t b = 0; b < cfg->blocks.size(); b++) {
+            CFGBlock& block = cfg->blocks[b];
+            if(block.preds.size() == 1 && !block.phis.empty()) {
+                phisToCopyInstrs(cfg, b);
+                changed = true;
+            } else if(block.preds.size() > 1) {
+                for(size_t p = 0; p < block.phis.size(); p ++) {
+                    CFGPhi& phi = block.phis[p];
+                    bool allOperandsEqual = true;
+                    const CFGOperand& firstOperand = phi.incoming.begin()->second;
+                    for(const auto& [_, operand] : phi.incoming) {
+                        if(firstOperand != operand) {
+                            allOperandsEqual = false;
+                        }
+                    }
+                    if(allOperandsEqual) {
+                        phiToCopyInstr(cfg, b, p);
+                        p--; // conversion to instruction removes a phi from the vector
+                        changed = true;
+                    }
+                }
+            }
+        }
+
         anyChange |= changed;
     }
     return anyChange;
@@ -276,7 +350,9 @@ bool optimize(CFG* cfg) {
     size_t loopCount = 0;
     do {
         changed = false;
+        changed |= optimCopyProp(cfg);
         changed |= optimDCE(cfg);
+        changed |= optimSCCP(cfg);
         changed |= compressRegs(cfg);
         changed |= simplify(cfg);
         changed |= compressBlocks(cfg);

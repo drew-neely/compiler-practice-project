@@ -157,3 +157,5 @@ DominatorTree::DominatorTree(const Dominance& dominance) {
         }
     }
 }
+
+DominatorTree::DominatorTree(CFG* cfg, bool forward) : DominatorTree(computeDominance(cfg, forward)) {}

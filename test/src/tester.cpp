@@ -25,6 +25,7 @@ struct ManifestEntry {
 
 struct TestResult {
     int result;
+    int steps = -1;
     bool validSSA = true;
     bool hadException = false;
 };
@@ -141,7 +142,9 @@ TestResult runTest(string path, vector<int> params) {
             return res;
         }
 
-        res.result = interpretCFG(cfg, params, flagTestLiveness);
+        InterpreterResult testRes = interpretCFG(cfg, params, flagTestLiveness);
+        res.result = testRes.result;
+        res.steps = testRes.steps;
 
         return res;
     } catch(const invalid_argument& e) {
@@ -266,19 +269,22 @@ int main(int argc, char *argv[]) {
             return 1;
         } else if(flagExpect) {
             if(res.result == expectedReturn) {
+                println("Steps: {}", res.steps);
                 println("Pass!");
                 return 0;
             } else {
+                println("Steps: {}", res.steps);
                 println("Fail!");
                 println("Actual: {}, Expected: {}", res.result, expectedReturn);
                 return 1;
             }
         } else {
-            println("Result: {}", res.result);
+            println("Result: {}, Steps: {}", res.result, res.steps);
             return 0;
         }
     } else if(flagRunList) {
         vector<ManifestEntry> manifest = readManifest(runPath);
+        int totalSteps = 0;
         int passCount = 0;
         int failCount = 0;
         for(size_t i = 0; i < manifest.size(); i++) {
@@ -295,6 +301,7 @@ int main(int argc, char *argv[]) {
                 failCount++;
             } else if(res.result == expected) {
                 // println("Test [{:3}]: Pass!", testNum);
+                totalSteps += res.steps;
                 passCount++;
             } else {
                 println("Test [{:3}]: Fail!", testNum);
@@ -302,7 +309,7 @@ int main(int argc, char *argv[]) {
                 failCount++;
             }
         }
-        println("Ran {} tests: {} Pass, {} Fail", passCount + failCount, passCount, failCount);
+        println("Average Steps: {:.1f}\nRan {} tests: {} Pass, {} Fail", (double)totalSteps/passCount, passCount + failCount, passCount, failCount);
         return failCount != 0;
     }
     

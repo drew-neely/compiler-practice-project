@@ -13,7 +13,9 @@ struct Dominance;
 
 struct DominatorTree {
     vector<vector<int>> children;
+
     DominatorTree(const Dominance& dominance);
+    DominatorTree(CFG* cfg, bool forward=true);
 
     string toString() {
         string res = "";

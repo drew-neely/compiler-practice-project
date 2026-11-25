@@ -14,7 +14,9 @@ void scrambleDeadRegs(vector<int>& regs, BitSet& liveIn, BitSet& skipRegs) {
     }
 }
 
-int interpretCFG(CFG* cfg, vector<int>& parameters, bool testLiveness) {
+InterpreterResult interpretCFG(CFG* cfg, vector<int>& parameters, bool testLiveness) {
+
+    InterpreterResult res;
 
     // compute liveness
     Liveness liveness;
@@ -38,7 +40,6 @@ int interpretCFG(CFG* cfg, vector<int>& parameters, bool testLiveness) {
     int blockPtr = 0;
     int instrPtr = 0;
     bool returnReached = false;
-    int returnValue;
     
     // iterate cfg
     while(!returnReached) {
@@ -97,9 +98,9 @@ int interpretCFG(CFG* cfg, vector<int>& parameters, bool testLiveness) {
                 case CFGTerminatorType::Return : 
                     if(block.succs.size() == 0) {
                         if(term.value.type == CFGOperandType::Reg) {
-                            returnValue = regs[term.value.value];
+                            res.result = regs[term.value.value];
                         } else if(term.value.type == CFGOperandType::Imm) {
-                            returnValue = term.value.value;
+                            res.result = term.value.value;
                         } else {
                             throw logic_error("Unexpected terminator value type for branch");
                         }
@@ -164,26 +165,27 @@ int interpretCFG(CFG* cfg, vector<int>& parameters, bool testLiveness) {
                 throw logic_error("Number of operands unexpected for instruction");
             }
 
-            int res;
+            int instrRes;
             switch(instr.type) {
-                case CFGInstrType::Copy : res = lhs       ; break;
-                case CFGInstrType::Add  : res = lhs + rhs ; break;
-                case CFGInstrType::Sub  : res = lhs - rhs ; break;
-                case CFGInstrType::Mul  : res = lhs * rhs ; break;
-                case CFGInstrType::Div  : res = lhs / rhs ; break;
-                case CFGInstrType::Mod  : res = lhs % rhs ; break;
-                case CFGInstrType::LT   : res = lhs < rhs ; break;
-                case CFGInstrType::GT   : res = lhs > rhs ; break;
-                case CFGInstrType::LTEQ : res = lhs <= rhs; break;
-                case CFGInstrType::GTEQ : res = lhs >= rhs; break;
-                case CFGInstrType::EQ   : res = lhs == rhs; break;
+                case CFGInstrType::Copy : instrRes = lhs       ; break;
+                case CFGInstrType::Add  : instrRes = lhs + rhs ; break;
+                case CFGInstrType::Sub  : instrRes = lhs - rhs ; break;
+                case CFGInstrType::Mul  : instrRes = lhs * rhs ; break;
+                case CFGInstrType::Div  : instrRes = lhs / rhs ; break;
+                case CFGInstrType::Mod  : instrRes = lhs % rhs ; break;
+                case CFGInstrType::LT   : instrRes = lhs < rhs ; break;
+                case CFGInstrType::GT   : instrRes = lhs > rhs ; break;
+                case CFGInstrType::LTEQ : instrRes = lhs <= rhs; break;
+                case CFGInstrType::GTEQ : instrRes = lhs >= rhs; break;
+                case CFGInstrType::EQ   : instrRes = lhs == rhs; break;
                 default: throw logic_error("Unexpected instr type");
             }
 
-            regs[instr.dest] = res;
+            regs[instr.dest] = instrRes;
             instrPtr++;
+            res.steps++;
         }
     }
 
-    return returnValue;
+    return res;
 }
