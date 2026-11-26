@@ -132,3 +132,13 @@ test31.tinyc 2 -1 1
 test31.tinyc 3 1 -1
 test31.tinyc 4 1 1
 test32.tinyc 134 134
+test33.tinyc 1 20
+test33.tinyc 1 -5
+test34.tinyc 0 0
+test34.tinyc 1 1
+test34.tinyc 2 2
+test34.tinyc 2 5
+test34.tinyc 0 -3
+test35.tinyc 10 5
+test35.tinyc 20 0
+test35.tinyc 20 -1
