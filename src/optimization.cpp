@@ -351,8 +351,8 @@ bool optimize(CFG* cfg) {
     do {
         changed = false;
         changed |= optimCopyProp(cfg);
-        changed |= optimDCE(cfg);
         changed |= optimSCCP(cfg);
+        changed |= optimDCE(cfg);
         changed |= compressRegs(cfg);
         changed |= simplify(cfg);
         changed |= compressBlocks(cfg);
