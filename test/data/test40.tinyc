@@ -1,0 +1,12 @@
+input n;
+if (n > 0) {
+    x = 10;
+} else {
+    x = 20;
+}
+i = 0;
+while (i < 3) {
+    x = x + n * n;
+    i = i + 1;
+}
+return x;

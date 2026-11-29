@@ -142,3 +142,17 @@ test34.tinyc 0 -3
 test35.tinyc 10 5
 test35.tinyc 20 0
 test35.tinyc 20 -1
+test36.tinyc 0 0
+test36.tinyc 0 1
+test36.tinyc 10 5
+test36.tinyc 45 10
+test36.tinyc 435 30
+test37.tinyc 0 0
+test37.tinyc 1 5
+test37.tinyc 4 15
+test37.tinyc 6 20
+test38.tinyc 10 10
+test39.tinyc 128 5
+test40.tinyc 22 2
+test40.tinyc 20 0
+test40.tinyc 32 -2
