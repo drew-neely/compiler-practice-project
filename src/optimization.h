@@ -9,6 +9,7 @@ using namespace std;
 bool optimCopyProp(CFG* cfg);
 bool optimDCE(CFG* cfg);
 bool optimSCCP(CFG* cfg);
+bool optimLICM(CFG* cfg);
 
 bool compressBlocks(CFG* cfg);
 bool compressRegs(CFG* cfg);
