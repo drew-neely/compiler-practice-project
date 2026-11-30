@@ -41,30 +41,25 @@ int main(int argc, char *argv[]) {
     }
 
     ASTNode* ast = parse(tokens);
-
     println("AST:\n{}", ast->toString());
 
     CFG* cfg = lower(ast);
-
     println("CFG:\n{}", cfg->toString());
 
     Liveness liveness = computeLiveness(cfg);
-
-    println("Liveness Analysis:\n{}", liveness.toString());
+    println("Liveness Analysis CFG:\n{}", liveness.toString());
 
     Dominance dominance = computeDominance(cfg);
-
     println("Dominance Analysis:\n{}", dominance.toString());
 
     toSSA(cfg);
-    
     println("SSA:\n{}", cfg->toString());
-
     verifySSA(cfg);
 
+    liveness = computeLiveness(cfg);
+    println("Liveness Analysis SSA:\n{}", liveness.toString());
+
     optimize(cfg);
-
     println("Optimized SSA:\n{}", cfg->toString());
-
     verifySSA(cfg);
 }

@@ -20,7 +20,9 @@ struct LatticeValue {
     LatticeValue(LatticeType type) : type(type) {}
     LatticeValue(int value) : type(LatticeType::Constant), value(value) {}
 
-    bool operator==(const LatticeValue&) const = default;
+    bool operator==(const LatticeValue& other) const {
+        return type == other.type && (type != LatticeType::Constant || value == other.value);
+    }
 
     LatticeValue meet(LatticeValue other) {
         if(type == LatticeType::Variable || other.type == LatticeType::Variable) {

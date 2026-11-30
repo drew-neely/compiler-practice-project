@@ -1,0 +1,11 @@
+input n;
+a = 1;
+b = 2;
+i = 0;
+while(i < n) {
+    t = a;
+    a = b;
+    b = t;
+    i = i + 1;
+}
+return a * 10 + b;

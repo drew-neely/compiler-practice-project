@@ -44,6 +44,7 @@ InterpreterResult interpretCFG(CFG* cfg, vector<int>& parameters, bool testLiven
     // iterate cfg
     while(!returnReached) {
         if(instrPtr == 0) {
+            map<int, int> phiAssignments;
             for(size_t p = 0; p < cfg->blocks[blockPtr].phis.size(); p++) {
                 CFGPhi& phi = cfg->blocks[blockPtr].phis[p];
                 if(prevBlockPtr == -1 || !phi.incoming.contains(prevBlockPtr)) {
@@ -51,10 +52,13 @@ InterpreterResult interpretCFG(CFG* cfg, vector<int>& parameters, bool testLiven
                 }
                 CFGOperand res = phi.incoming[prevBlockPtr];
                 switch(res.type) {
-                    case CFGOperandType::Imm  : regs[phi.dest] = res.value; break;
-                    case CFGOperandType::Reg  : regs[phi.dest] = regs[res.value]; break;
+                    case CFGOperandType::Imm  : phiAssignments[phi.dest] = res.value; break;
+                    case CFGOperandType::Reg  : phiAssignments[phi.dest] = regs[res.value]; break;
                     case CFGOperandType::None : throw "Unexpected operand in phi assignment";
                 }
+            }
+            for(const auto& [reg, val] : phiAssignments) {
+                regs[reg] = val;
             }
         }
         if(testLiveness && instrPtr == 0) {

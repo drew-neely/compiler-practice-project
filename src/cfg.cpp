@@ -141,7 +141,7 @@ ASTNode* step(CFG* cfg, int& blockId, ASTNode* ast, map<string, int>& symbols) {
             blockAstPtr = step(cfg, bodyBlockIdPtr, blockAstPtr, symbols);
         }
         
-        if(cfg->blocks[bodyBlockIdPtr].terminator.type != CFGTerminatorType::Return) {
+        if(bodyBlockIdPtr >= 0 && cfg->blocks[bodyBlockIdPtr].terminator.type != CFGTerminatorType::Return) {
             if(cfg->blocks[bodyBlockIdPtr].terminator.type != CFGTerminatorType::None) {
                 throw logic_error("Unexpected terminator for body of wihle");
             }

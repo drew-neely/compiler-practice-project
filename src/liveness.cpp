@@ -17,7 +17,7 @@ Liveness computeLiveness(CFG* cfg) {
         for(size_t i = 0; i < phis.size(); i++) {
             for(const auto& [inBlock, op] : phis[i].incoming) {
                 if(op.type == CFGOperandType::Reg) {
-                    liveness.use[inBlock].add(op.value);
+                    liveness.liveOut[inBlock].add(op.value);
                 }
             }
             liveness.def[b].add(phis[i].dest);
@@ -43,7 +43,10 @@ Liveness computeLiveness(CFG* cfg) {
 
     // compute liveIn and liveOut
     for(size_t b = 0; b < cfg->blocks.size(); b++) {
-        liveness.liveIn[b] = liveness.use[b];
+        BitSet tmp = liveness.liveOut[b];
+        tmp.remove(liveness.def[b]);
+        tmp.add(liveness.use[b]);
+        liveness.liveIn[b] = tmp;
     }
     bool changed = true;
     while(changed) {

@@ -1,0 +1,9 @@
+input n;
+while(n > 0) {
+    if(n > 5) {
+        return 0;
+    } else {
+        return 1;
+    }
+}
+return 2;

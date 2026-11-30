@@ -156,3 +156,10 @@ test39.tinyc 128 5
 test40.tinyc 22 2
 test40.tinyc 20 0
 test40.tinyc 32 -2
+test41.tinyc 0 10
+test41.tinyc 1 3
+test41.tinyc 2 -10
+test42.tinyc 12 0
+test42.tinyc 21 1
+test42.tinyc 12 2
+test42.tinyc 21 3
